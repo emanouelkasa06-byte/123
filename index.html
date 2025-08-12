@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>LaKasa Κρατήσεις</title>
+<style>
+body { font-family: Arial, sans-serif; background: #f5f3e7; margin: 0; text-align: center; }
+header { background: #4fb4b6; color: white; padding: 20px; }
+.slot { display: inline-block; width: 120px; padding: 10px; margin: 5px; border-radius: 8px; cursor: pointer; }
+.available { background: #4fb4b6; color: white; }
+.booked { background: #a77c5c; color: white; cursor: not-allowed; }
+#formContainer { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 15px rgba(0,0,0,0.3); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Κρατήσεις LaKasa</h1>
+</header>
+<div id="slots"></div>
+
+<div id="formContainer">
+  <h3>Κλείστε Ραντεβού</h3>
+  <form id="bookingForm">
+    <input type="hidden" name="date" id="dateInput">
+    <input type="hidden" name="time" id="timeInput">
+    <input type="text" name="name" placeholder="Το όνομά σας" required><br><br>
+    <input type="tel" name="phone" placeholder="Αριθμός τηλεφώνου" required><br><br>
+    <button type="submit">Κλείσιμο</button>
+    <button type="button" onclick="document.getElementById('formContainer').style.display='none'">Ακύρωση</button>
+  </form>
+</div>
+
+<script>
+const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQazHxje_4OuqEtriIA8JwTzPJWy2SbKhu86wAmEBOn3XsNPxTbejZBKXNVLPLfAlfAU6rW_2_KF60n/pub?output=csv";
+const APPS_SCRIPT_URL = "ΠΑΣΤΕ-ΤΟ-WEB-APP-URL-ΕΔΩ";
+const WORKING_DAYS = ["Δευτέρα","Τρίτη","Τετάρτη","Πέμπτη","Παρασκευή","Σάββατο"];
+const START_HOUR = 12, END_HOUR = 20;
+
+let bookedSlots = [];
+
+fetch(CSV_URL)
+  .then(res => res.text())
+  .then(data => {
+    bookedSlots = data.split("\n").slice(1).map(row => {
+      let [date, time] = row.split(",");
+      return { date: date.trim(), time: time.trim() };
+    });
+    renderSlots();
+  });
+
+function renderSlots() {
+  let slotsDiv = document.getElementById("slots");
+  let today = new Date();
+  for (let d = 0; d < 7; d++) {
+    let day = new Date();
+    day.setDate(today.getDate() + d);
+    let dayName = day.toLocaleDateString('el-GR', { weekday: 'long' });
+    if (!WORKING_DAYS.includes(capitalize(dayName))) continue;
+
+    for (let h = START_HOUR; h < END_HOUR; h += 0.5) {
+      let timeStr = (h % 1 === 0 ? `${h}:00` : `${Math.floor(h)}:30`);
+      let dateStr = day.toISOString().split("T")[0];
+      let isBooked = bookedSlots.some(s => s.date === dateStr && s.time === timeStr);
+      let slot = document.createElement("div");
+      slot.className = "slot " + (isBooked ? "booked" : "available");
+      slot.textContent = dateStr + " " + timeStr;
+      if (!isBooked) slot.onclick = () => openForm(dateStr, timeStr);
+      slotsDiv.appendChild(slot);
+    }
+  }
+}
+
+function capitalize(str) {
+  return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+function openForm(date, time) {
+  document.getElementById("dateInput").value = date;
+  document.getElementById("timeInput").value = time;
+  document.getElementById("formContainer").style.display = "block";
+}
+
+document.getElementById("bookingForm").onsubmit = function(e) {
+  e.preventDefault();
+  let formData = new FormData(this);
+  let data = {};
+  formData.forEach((v,k) => data[k] = v);
+  
+  fetch(APPS_SCRIPT_URL, { method: "POST", body: JSON.stringify(data) })
+    .then(res => res.json())
+    .then(() => {
+      alert("Το αίτημα για ραντεβού στάλθηκε!");
+      location.reload();
+    });
+};
+</script>
+</body>
+</html>
